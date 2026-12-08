@@ -1,0 +1,869 @@
+openapi: 3.1.0
+info:
+  title: Caffeine tracker API
+  version: 1.0.0
+  description: |
+    The contract between the frontend and the backend. Build to it exactly: paths, field names,
+    status codes and error codes.
+
+    **Login.** A signed-in user has an HttpOnly cookie called `session`. Every endpoint needs it
+    unless it says `security: []`. Without a valid, unexpired session those endpoints return
+    401 `not_authenticated`. There is no admin role.
+
+    **Times.** Every date-time in a response is UTC and ends in `Z`. A date-time in a request must
+    carry an offset (`Z` or `+02:00`); one without an offset is a 422 `validation_error`. Every
+    `date` is a calendar day in Africa/Johannesburg. "Today" and "yesterday" mean Africa/Johannesburg
+    days, midnight to midnight, worked out from the server's clock.
+
+    **Amounts.** Every `*_mg` number in a response is unrounded. The backend does the 50 mg and
+    400 mg checks. The frontend only rounds to whole mg for display.
+
+    **Integers** in requests are strict: strings, booleans and numbers with a decimal point are a
+    422 `validation_error`.
+
+    **Errors.** Every error response has the body `{"error": {"code": "...", "message": "..."}}`.
+    Three errors can happen anywhere and aren't repeated on each endpoint: an unknown path returns
+    404 `not_found`, a wrong method returns 405 `method_not_allowed`, and an unexpected failure
+    returns 500 `internal_error`. Whenever a request body
+    or path parameter doesn't match its schema, the response is 422 `validation_error`.
+
+    **Order of checks** on every endpoint: login (401), then the request's shape (422
+    `validation_error`), then the errors in the order the endpoint's description lists them.
+servers:
+  - url: /
+security:
+  - session: []
+tags:
+  - name: system
+  - name: account
+  - name: drinks
+  - name: entries
+  - name: estimate
+  - name: favourites
+  - name: friends
+
+paths:
+  /api/health:
+    get:
+      tags: [system]
+      summary: Is the backend up?
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: The backend is running.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                additionalProperties: false
+                properties:
+                  status: { type: string, const: ok }
+
+  /api/auth/signup:
+    post:
+      tags: [account]
+      summary: Create an account and sign in
+      description: |
+        Open to anyone. The new user's bedtime is 23:00. Signs the user in, the same way login does.
+
+        Errors: 409 `username_taken` if the username exists in any mix of upper and lower case.
+      operationId: signUp
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SignUpRequest" }
+      responses:
+        "201":
+          description: Account created and signed in.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "409":
+          description: "`username_taken`"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/auth/login:
+    post:
+      tags: [account]
+      summary: Sign in
+      description: |
+        The username isn't case-sensitive. The sign-in lasts 30 days from this moment (using the app
+        doesn't extend it) or until the user signs out.
+
+        Errors: 401 `invalid_credentials`, the same for an unknown username and a wrong password.
+      operationId: logIn
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LogInRequest" }
+      responses:
+        "200":
+          description: Signed in.
+          headers:
+            Set-Cookie: { $ref: "#/components/headers/SessionCookie" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401":
+          description: "`invalid_credentials`"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/auth/logout:
+    post:
+      tags: [account]
+      summary: Sign out
+      description: |
+        Deletes the session on the server and clears the cookie. Also returns 204 when there is no
+        valid session.
+      operationId: logOut
+      security: []
+      responses:
+        "204":
+          description: Signed out.
+
+  /api/me:
+    get:
+      tags: [account]
+      summary: The signed-in user
+      operationId: getMe
+      responses:
+        "200":
+          description: The signed-in user.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+
+  /api/me/bedtime:
+    put:
+      tags: [account]
+      summary: Change bedtime
+      operationId: setBedtime
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bedtime]
+              properties:
+                bedtime: { $ref: "#/components/schemas/ClockTime" }
+      responses:
+        "200":
+          description: The user with the new bedtime.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/drinks:
+    get:
+      tags: [drinks]
+      summary: Drinks the user can log
+      description: |
+        Every catalogue drink plus the user's own custom drinks, never anyone else's. Sorted by name
+        A to Z ignoring case, then by id.
+      operationId: listDrinks
+      responses:
+        "200":
+          description: The drinks.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Drink" }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+    post:
+      tags: [drinks]
+      summary: Add a custom drink
+      description: |
+        Saved for this user only. Stored as mg per 100 ml: `caffeine_mg * 100 / serving_ml`,
+        unrounded. Its only preset size is `serving_ml`. Two custom drinks may have the same name.
+      operationId: createDrink
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewDrink" }
+      responses:
+        "201":
+          description: The new drink.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Drink" }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/entries:
+    get:
+      tags: [entries]
+      summary: The user's log for today and yesterday
+      description: These are exactly the entries that can be edited, deleted and rated.
+      operationId: listEntries
+      responses:
+        "200":
+          description: Both days. A day without drinks has an empty list and a total of 0.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [today, yesterday]
+                additionalProperties: false
+                properties:
+                  today: { $ref: "#/components/schemas/LogDay" }
+                  yesterday: { $ref: "#/components/schemas/LogDay" }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+    post:
+      tags: [entries]
+      summary: Log a drink
+      description: |
+        Leave out `consumed_at` (or send null) for "now": the server then uses its own clock.
+
+        Errors, in this order:
+        1. 404 `drink_not_found`: no such drink, or it's another user's custom drink.
+        2. 422 `time_in_future`: `consumed_at` is later than now.
+        3. 422 `not_today`: `consumed_at` is before today.
+      operationId: createEntry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewEntry" }
+      responses:
+        "201":
+          description: The new entry, without a rating.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entry" }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "404":
+          description: "`drink_not_found`"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422":
+          description: "`validation_error`, `time_in_future` or `not_today`"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+
+  /api/entries/{entry_id}:
+    parameters:
+      - $ref: "#/components/parameters/EntryId"
+    put:
+      tags: [entries]
+      summary: Edit a logged drink
+      description: |
+        Replaces the drink, size and time. The caffeine is worked out again from the drink's current
+        mg per 100 ml. The rating stays with the entry, even if the drink changes.
+
+        Errors, in this order:
+        1. 404 `entry_not_found`: no such entry, or it belongs to another user.
+        2. 409 `entry_locked`: the entry is from before yesterday.
+        3. 404 `drink_not_found`: as for logging a drink.
+        4. 422 `time_in_future`: `consumed_at` is later than now.
+        5. 422 `day_changed`: `consumed_at` is on a different Africa/Johannesburg day from the entry's current one.
+      operationId: updateEntry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntryUpdate" }
+      responses:
+        "200":
+          description: The changed entry.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entry" }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "404":
+          description: "`entry_not_found` or `drink_not_found`"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "409": { $ref: "#/components/responses/EntryLocked" }
+        "422":
+          description: "`validation_error`, `time_in_future` or `day_changed`"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    delete:
+      tags: [entries]
+      summary: Delete a logged drink and its rating
+      description: "Errors, in this order: 404 `entry_not_found`, 409 `entry_locked` (as for editing)."
+      operationId: deleteEntry
+      responses:
+        "204":
+          description: Deleted.
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "404": { $ref: "#/components/responses/EntryNotFound" }
+        "409": { $ref: "#/components/responses/EntryLocked" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/entries/{entry_id}/rating:
+    parameters:
+      - $ref: "#/components/parameters/EntryId"
+    put:
+      tags: [entries]
+      summary: Add or change the entry's rating
+      description: "Errors, in this order: 404 `entry_not_found`, 409 `entry_locked` (as for editing)."
+      operationId: rateEntry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stars]
+              properties:
+                stars: { type: integer, minimum: 1, maximum: 5 }
+      responses:
+        "200":
+          description: The entry with its new rating.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entry" }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "404": { $ref: "#/components/responses/EntryNotFound" }
+        "409": { $ref: "#/components/responses/EntryLocked" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/estimate:
+    get:
+      tags: [estimate]
+      summary: Everything on the home screen
+      description: |
+        Caffeine now, safe-to-sleep time, today's total against the limit, bedtime, and today's
+        curve. The maths, with worked examples, is in `docs/architecture.md` ("Caffeine maths").
+        Nothing in the response assumes drinks that haven't been logged.
+      operationId: getEstimate
+      responses:
+        "200":
+          description: The estimate.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Estimate" }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+
+  /api/summary/week:
+    get:
+      tags: [estimate]
+      summary: Total caffeine per day for the last 7 days
+      operationId: getWeek
+      responses:
+        "200":
+          description: Exactly 7 days, oldest first, today last. A day without drinks has a total of 0.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [days]
+                additionalProperties: false
+                properties:
+                  days:
+                    type: array
+                    minItems: 7
+                    maxItems: 7
+                    items:
+                      type: object
+                      required: [date, total_mg]
+                      additionalProperties: false
+                      properties:
+                        date: { type: string, format: date }
+                        total_mg: { type: number, minimum: 0 }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+
+  /api/favourites:
+    get:
+      tags: [favourites]
+      summary: The user's top 5 and most-logged drink
+      description: Both cover the last 90 days only.
+      operationId: getFavourites
+      responses:
+        "200":
+          description: The favourites.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Favourites" }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+
+  /api/friends:
+    get:
+      tags: [friends]
+      summary: Friends with their top 5, and open requests
+      description: Each list is sorted by username A to Z ignoring case.
+      operationId: listFriends
+      responses:
+        "200":
+          description: Friends and requests.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FriendsPage" }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+    post:
+      tags: [friends]
+      summary: Send a friend request
+      description: |
+        The username isn't case-sensitive.
+
+        Errors, in this order:
+        1. 404 `user_not_found`: nobody has that username.
+        2. 409 `cannot_friend_self`: it's the user's own username.
+        3. 409 `friendship_exists`: the two are already friends, or a request is open in either direction.
+      operationId: sendFriendRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        "201":
+          description: The request was sent.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FriendRequest" }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "404":
+          description: "`user_not_found`"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "409":
+          description: "`cannot_friend_self` or `friendship_exists`"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/friends/{friendship_id}/accept:
+    parameters:
+      - $ref: "#/components/parameters/FriendshipId"
+    post:
+      tags: [friends]
+      summary: Accept a friend request
+      description: |
+        Only the person who received the request can accept it. Accepting again changes nothing and
+        returns 200.
+
+        Errors, in this order:
+        1. 404 `friendship_not_found`: no such friendship, or the user isn't one of the two people.
+        2. 403 `not_receiver`: the user sent this request.
+      operationId: acceptFriendRequest
+      responses:
+        "200":
+          description: The new friend.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Friend" }
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "403":
+          description: "`not_receiver`"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "404": { $ref: "#/components/responses/FriendshipNotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/friends/{friendship_id}:
+    parameters:
+      - $ref: "#/components/parameters/FriendshipId"
+    delete:
+      tags: [friends]
+      summary: Decline a request, cancel a request, or remove a friend
+      description: |
+        One endpoint for all three, because all three delete the friendship record. Either person can
+        call it at any time. A new request can be sent afterwards.
+
+        Errors: 404 `friendship_not_found`: no such friendship, or the user isn't one of the two people.
+      operationId: deleteFriendship
+      responses:
+        "204":
+          description: Deleted.
+        "401": { $ref: "#/components/responses/NotAuthenticated" }
+        "404": { $ref: "#/components/responses/FriendshipNotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: session
+
+  headers:
+    SessionCookie:
+      description: "`session=<token>; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`, plus `Secure` when `COOKIE_SECURE=true`."
+      schema: { type: string }
+
+  parameters:
+    EntryId:
+      name: entry_id
+      in: path
+      required: true
+      schema: { type: integer }
+    FriendshipId:
+      name: friendship_id
+      in: path
+      required: true
+      schema: { type: integer }
+
+  responses:
+    NotAuthenticated:
+      description: "`not_authenticated`: no session, or it has expired."
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    ValidationError:
+      description: "`validation_error`: the request doesn't match its schema."
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    EntryNotFound:
+      description: "`entry_not_found`: no such entry, or it belongs to another user."
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    EntryLocked:
+      description: "`entry_locked`: the entry is from before yesterday."
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    FriendshipNotFound:
+      description: "`friendship_not_found`: no such friendship, or the user isn't one of the two people."
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+              enum:
+                - validation_error
+                - not_authenticated
+                - invalid_credentials
+                - username_taken
+                - drink_not_found
+                - entry_not_found
+                - entry_locked
+                - time_in_future
+                - not_today
+                - day_changed
+                - user_not_found
+                - cannot_friend_self
+                - friendship_exists
+                - friendship_not_found
+                - not_receiver
+                - not_found
+                - method_not_allowed
+                - internal_error
+            message:
+              type: string
+              description: One plain sentence the frontend can show to the user.
+      example: { error: { code: entry_locked, message: You can only change drinks from today and yesterday. } }
+
+    ClockTime:
+      type: string
+      description: A 24-hour clock time in Africa/Johannesburg.
+      pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      example: "23:00"
+
+    SignUpRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          description: 3 to 30 letters (A to Z), digits or underscores. Kept as typed for display.
+          pattern: "^[A-Za-z0-9_]{3,30}$"
+        password:
+          type: string
+          description: Used exactly as typed, spaces included.
+          minLength: 8
+          maxLength: 128
+
+    LogInRequest:
+      type: object
+      description: Looser than sign-up on purpose, so a badly formed username gives 401 and not 422.
+      required: [username, password]
+      properties:
+        username: { type: string, minLength: 1, maxLength: 128 }
+        password: { type: string, minLength: 1, maxLength: 128 }
+
+    User:
+      type: object
+      required: [username, bedtime]
+      additionalProperties: false
+      properties:
+        username: { type: string }
+        bedtime: { $ref: "#/components/schemas/ClockTime" }
+      example: { username: Thando, bedtime: "23:00" }
+
+    SizeMl:
+      type: integer
+      minimum: 1
+      maximum: 2000
+
+    Drink:
+      type: object
+      required: [id, name, is_custom, caffeine_mg_per_100ml, preset_sizes_ml]
+      additionalProperties: false
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        is_custom:
+          type: boolean
+          description: True for the user's own drinks, false for catalogue drinks.
+        caffeine_mg_per_100ml:
+          type: number
+          description: "Unrounded. The caffeine for a size is `caffeine_mg_per_100ml * size_ml / 100`."
+        preset_sizes_ml:
+          type: array
+          description: In the order to show them. The first one is the default size.
+          minItems: 1
+          items: { $ref: "#/components/schemas/SizeMl" }
+      example: { id: 1, name: Red Bull, is_custom: false, caffeine_mg_per_100ml: 32, preset_sizes_ml: [250, 355, 473] }
+
+    NewDrink:
+      type: object
+      required: [name, serving_ml, caffeine_mg]
+      properties:
+        name:
+          type: string
+          description: Spaces at the start and end are removed first, then the length is checked.
+          minLength: 1
+          maxLength: 60
+        serving_ml: { $ref: "#/components/schemas/SizeMl" }
+        caffeine_mg:
+          type: integer
+          description: Caffeine in one serving of `serving_ml`.
+          minimum: 1
+          maximum: 1000
+      example: { name: Res coffee, serving_ml: 330, caffeine_mg: 100 }
+
+    NewEntry:
+      type: object
+      required: [drink_id, size_ml]
+      properties:
+        drink_id: { type: integer }
+        size_ml: { $ref: "#/components/schemas/SizeMl" }
+        consumed_at:
+          type: [string, "null"]
+          format: date-time
+      example: { drink_id: 1, size_ml: 250, consumed_at: "2026-03-10T08:00:00+02:00" }
+
+    EntryUpdate:
+      type: object
+      required: [drink_id, size_ml, consumed_at]
+      properties:
+        drink_id: { type: integer }
+        size_ml: { $ref: "#/components/schemas/SizeMl" }
+        consumed_at:
+          type: string
+          format: date-time
+          description: Send the entry's existing value back if the user didn't change the time.
+
+    Entry:
+      type: object
+      required: [id, drink_id, drink_name, size_ml, consumed_at, caffeine_mg, stars]
+      additionalProperties: false
+      properties:
+        id: { type: integer }
+        drink_id: { type: integer }
+        drink_name: { type: string }
+        size_ml: { $ref: "#/components/schemas/SizeMl" }
+        consumed_at: { type: string, format: date-time }
+        caffeine_mg: { type: number }
+        stars:
+          type: [integer, "null"]
+          description: Null until the user rates the entry.
+          minimum: 1
+          maximum: 5
+      example:
+        id: 7
+        drink_id: 1
+        drink_name: Red Bull
+        size_ml: 250
+        consumed_at: "2026-03-10T06:00:00Z"
+        caffeine_mg: 80
+        stars: null
+
+    LogDay:
+      type: object
+      required: [date, total_mg, entries]
+      additionalProperties: false
+      properties:
+        date: { type: string, format: date }
+        total_mg: { type: number, minimum: 0 }
+        entries:
+          type: array
+          description: Newest `consumed_at` first, then highest id first.
+          items: { $ref: "#/components/schemas/Entry" }
+
+    Estimate:
+      type: object
+      required: [as_of, current_mg, safe_to_sleep, today, bedtime, curve]
+      additionalProperties: false
+      properties:
+        as_of:
+          type: string
+          format: date-time
+          description: The "now" every figure here was worked out for.
+        current_mg: { type: number, minimum: 0 }
+        safe_to_sleep:
+          type: object
+          required: [is_safe_now, at]
+          additionalProperties: false
+          properties:
+            is_safe_now:
+              type: boolean
+              description: True when `current_mg` is below 50. Exactly 50 isn't below.
+            at:
+              type: [string, "null"]
+              format: date-time
+              description: |
+                Null when `is_safe_now` is true. Otherwise the time the estimate falls below 50 mg,
+                rounded to the nearest second and then up to a whole minute. It can be on a later day.
+        today:
+          type: object
+          required: [date, total_mg, limit_mg, limit_reached]
+          additionalProperties: false
+          properties:
+            date: { type: string, format: date }
+            total_mg:
+              type: number
+              minimum: 0
+              description: Caffeine logged today. Not the same as the caffeine still in the body.
+            limit_mg: { type: integer, const: 400 }
+            limit_reached: { type: boolean, description: True when `total_mg` is 400 or more. }
+        bedtime:
+          type: object
+          required: [time, at, estimated_mg]
+          additionalProperties: false
+          properties:
+            time: { $ref: "#/components/schemas/ClockTime" }
+            at:
+              type: string
+              format: date-time
+              description: |
+                The bedtime the marker shows. 12:00 to 23:59 is on today's date, even when it has
+                already passed. 00:00 to 11:59 is on today's date if it's later than `as_of`,
+                otherwise on tomorrow's.
+            estimated_mg: { type: number, minimum: 0, description: The estimate at `at`. }
+        curve:
+          type: object
+          required: [start, end, points]
+          additionalProperties: false
+          properties:
+            start: { type: string, format: date-time, description: 00:00 today. }
+            end:
+              type: string
+              format: date-time
+              description: 24:00 today, or `bedtime.at` if that's later.
+            points:
+              type: array
+              description: |
+                In time order, from `start` to `end`. One point every 15 minutes from `start`, one at
+                `end`, and two at each time a drink was had: first the estimate just before it, then
+                the estimate with it, both with the same `at`. A time never has more than those two.
+              items:
+                type: object
+                required: [at, mg]
+                additionalProperties: false
+                properties:
+                  at: { type: string, format: date-time }
+                  mg: { type: number, minimum: 0 }
+      example:
+        as_of: "2026-03-10T16:00:00Z"
+        current_mg: 60
+        safe_to_sleep: { is_safe_now: false, at: "2026-03-10T17:19:00Z" }
+        today: { date: "2026-03-10", total_mg: 160, limit_mg: 400, limit_reached: false }
+        bedtime: { time: "23:00", at: "2026-03-10T21:00:00Z", estimated_mg: 30 }
+        curve:
+          start: "2026-03-09T22:00:00Z"
+          end: "2026-03-10T22:00:00Z"
+          points:
+            - { at: "2026-03-09T22:00:00Z", mg: 0 }
+            - { at: "2026-03-10T06:00:00Z", mg: 0 }
+            - { at: "2026-03-10T06:00:00Z", mg: 80 }
+            - { at: "2026-03-10T11:00:00Z", mg: 40 }
+            - { at: "2026-03-10T11:00:00Z", mg: 120 }
+            - { at: "2026-03-10T16:00:00Z", mg: 60 }
+            - { at: "2026-03-10T21:00:00Z", mg: 30 }
+
+    TopDrink:
+      type: object
+      description: All a friend may see about a drink. Don't add fields.
+      required: [drink_name, average_stars]
+      additionalProperties: false
+      properties:
+        drink_name: { type: string }
+        average_stars: { type: number, minimum: 1, maximum: 5, description: Unrounded. Shown with 1 decimal. }
+
+    TopFive:
+      type: array
+      description: |
+        Best first, at most 5. Only drinks with at least 3 ratings from that user in the last 90
+        days, ranked by average stars, then more ratings, then name A to Z ignoring case, then
+        drink id.
+      maxItems: 5
+      items: { $ref: "#/components/schemas/TopDrink" }
+
+    Favourites:
+      type: object
+      required: [top, most_logged]
+      additionalProperties: false
+      properties:
+        top: { $ref: "#/components/schemas/TopFive" }
+        most_logged:
+          description: |
+            The drink with the most log entries in the last 90 days, rated or not. Tie: the drink had
+            most recently, then the highest drink id. Null when there are no entries.
+          oneOf:
+            - type: object
+              required: [drink_name, count]
+              additionalProperties: false
+              properties:
+                drink_name: { type: string }
+                count: { type: integer, minimum: 1 }
+            - type: "null"
+      example:
+        top:
+          - { drink_name: Cappuccino, average_stars: 4.666666666666667 }
+          - { drink_name: Red Bull, average_stars: 4 }
+        most_logged: { drink_name: Instant coffee, count: 12 }
+
+    Friend:
+      type: object
+      required: [id, username, top]
+      additionalProperties: false
+      properties:
+        id: { type: integer, description: The friendship's id. }
+        username: { type: string }
+        top: { $ref: "#/components/schemas/TopFive" }
+
+    FriendRequest:
+      type: object
+      required: [id, username]
+      additionalProperties: false
+      properties:
+        id: { type: integer, description: The friendship's id. }
+        username: { type: string, description: The other person. }
+
+    FriendsPage:
+      type: object
+      required: [friends, incoming, outgoing]
+      additionalProperties: false
+      properties:
+        friends:
+          type: array
+          description: Accepted, whoever sent the request.
+          items: { $ref: "#/components/schemas/Friend" }
+        incoming:
+          type: array
+          description: Open requests the user received.
+          items: { $ref: "#/components/schemas/FriendRequest" }
+        outgoing:
+          type: array
+          description: Open requests the user sent.
+          items: { $ref: "#/components/schemas/FriendRequest" }
