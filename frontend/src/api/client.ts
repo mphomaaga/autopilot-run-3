@@ -17,8 +17,11 @@ export class ApiError extends Error {
 
 export type Method = "GET" | "POST" | "PUT" | "DELETE";
 
-// Until the last frontend issue, the mock is on unless VITE_USE_MOCK=false.
-const useMock = import.meta.env.VITE_USE_MOCK !== "false";
+// The real API is used unless VITE_USE_MOCK=true. Written as a direct comparison so the
+// bundler folds it to a constant in a normal build and drops the mock code from dist/.
+function useMock(): boolean {
+  return import.meta.env.VITE_USE_MOCK === "true";
+}
 
 let unauthorizedHandler: (() => void) | null = null;
 
@@ -34,7 +37,7 @@ export function errorMessage(err: unknown): string {
 }
 
 async function send<T>(method: Method, path: string, body?: unknown): Promise<T> {
-  if (useMock) {
+  if (useMock()) {
     const { handleMock } = await import("../mocks");
     return (await handleMock(method, path, body)) as T;
   }
