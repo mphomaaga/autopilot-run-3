@@ -302,6 +302,24 @@ def test_signed_out_gets_401_before_422(make_client):
     assert client.get("/api/me").status_code == 401
 
 
+def test_signed_out_gets_401_before_malformed_json_422(make_client, sign_up):
+    client = make_client()
+    headers = {"content-type": "application/json"}
+    response = client.put("/api/me/bedtime", content="{not json", headers=headers)
+    assert response.status_code == 401
+    assert error_of(response) == "not_authenticated"
+    assert client.put("/api/me/bedtime", content="", headers=headers).status_code == 401
+    # Signed in, the same requests are 422 validation_error.
+    signed_in = sign_up("thando")
+    response = signed_in.put("/api/me/bedtime", content="{not json", headers=headers)
+    assert response.status_code == 422
+    assert error_of(response) == "validation_error"
+    assert signed_in.put("/api/me/bedtime", content="[1]", headers=headers).status_code == 422
+    # Endpoints that need no login still give 422.
+    public = make_client().post("/api/auth/login", content="{not json", headers=headers)
+    assert public.status_code == 422
+
+
 def test_fixtures_start_at_noon_in_johannesburg(make_client, set_now, clock):
     from datetime import UTC, datetime
 
