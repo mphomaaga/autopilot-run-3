@@ -1,9 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError, setUnauthorizedHandler } from "./client";
 import { getMe, logIn, logOut, setBedtime, signUp } from "./endpoints";
 
-// The mock is on by default, so these run against src/mocks/account.ts.
+// The real API is the default, so these switch the mock on and run against src/mocks/account.ts.
 describe("mock account API", () => {
+  beforeAll(() => {
+    vi.stubEnv("VITE_USE_MOCK", "true");
+  });
+
   it("rejects requests without a session with not_authenticated and calls the handler", async () => {
     const handler = vi.fn();
     setUnauthorizedHandler(handler);
