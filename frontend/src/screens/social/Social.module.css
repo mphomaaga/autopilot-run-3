@@ -1,0 +1,138 @@
+.list {
+  list-style: none;
+  margin: 8px 0 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #e4dbd2;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.rowName {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.stars {
+  flex: none;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.stat {
+  margin: 8px 0 16px;
+  padding: 12px;
+  border: 1px solid #e4dbd2;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.statTitle {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #666;
+}
+
+.statValue {
+  margin: 2px 0 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.empty {
+  margin: 8px 0 16px;
+  color: #555;
+}
+
+h2.heading {
+  margin: 20px 0 0;
+  font-size: 1.1rem;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.actions button {
+  min-width: 44px;
+}
+
+.card {
+  margin: 8px 0;
+  padding: 12px;
+  border: 1px solid #e4dbd2;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.cardName {
+  margin: 0;
+  min-width: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.top {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.top li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid #efe8e0;
+}
+
+.confirm {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #fdf3e7;
+}
+
+.confirm p {
+  margin: 0 0 8px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ok {
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #e6f4ea;
+  color: #1c5a2b;
+}
+
+.note {
+  margin: 8px 0 0;
+  color: #444;
+}
