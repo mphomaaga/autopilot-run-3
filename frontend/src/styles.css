@@ -1,3 +1,20 @@
+/* Theme colours. Change them here: every screen uses these variables. */
+:root {
+  --color-primary: #2e7d32; /* buttons, curve, active tab */
+  --color-primary-dark: #1b5e20; /* links, button borders, selected text */
+  --color-primary-darkest: #1a3d22; /* header bar, big numbers, now marker */
+  --color-primary-fill: rgba(46, 125, 50, 0.18); /* area under the curve */
+  --color-primary-tint: #e3f1e4; /* selected drink */
+  --color-primary-tint-light: #f1f8f1; /* highlighted friend row */
+  --color-bg: #f5f9f5; /* page background */
+  --color-border: #d5e3d6; /* card borders, chart grid */
+  --color-border-strong: #c5d9c7; /* drink list borders */
+  --color-border-stronger: #b3ccb6; /* unselected size, empty stars */
+  --color-divider: #e6efe6; /* dividers, week bar track */
+  --color-star: #43a047; /* filled stars */
+  --color-bedtime: #00695c; /* bedtime marker */
+}
+
 *,
 *::before,
 *::after {
@@ -13,7 +30,7 @@ body {
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   line-height: 1.4;
   color: #222;
-  background: #faf7f4;
+  background: var(--color-bg);
   overflow-wrap: anywhere;
 }
 
@@ -23,7 +40,7 @@ h1 {
 }
 
 a {
-  color: #8a4b12;
+  color: var(--color-primary-dark);
 }
 
 button,
@@ -40,16 +57,16 @@ select {
 
 button {
   padding: 0 16px;
-  border: 1px solid #8a4b12;
+  border: 1px solid var(--color-primary-dark);
   border-radius: 6px;
-  background: #b5651d;
+  background: var(--color-primary);
   color: #fff;
   cursor: pointer;
 }
 
 button.secondary {
   background: #fff;
-  color: #8a4b12;
+  color: var(--color-primary-dark);
 }
 
 button:disabled {

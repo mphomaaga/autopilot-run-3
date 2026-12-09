@@ -6,7 +6,7 @@
 .panel {
   margin: 0 0 16px;
   padding: 12px;
-  border: 1px solid #d9c8b8;
+  border: 1px solid var(--color-border-strong);
   border-radius: 8px;
   background: #fff;
 }
@@ -31,11 +31,11 @@
 .chipOn {
   min-width: 44px;
   background: #fff;
-  color: #8a4b12;
+  color: var(--color-primary-dark);
 }
 
 .chipOn {
-  background: #b5651d;
+  background: var(--color-primary);
   color: #fff;
 }
 
@@ -78,20 +78,20 @@
   text-align: left;
   background: #fff;
   color: #222;
-  border-color: #c9b8a6;
+  border-color: var(--color-border-stronger);
 }
 
 .drinkButtonOn {
-  background: #f3e1cf;
-  border: 2px solid #8a4b12;
+  background: var(--color-primary-tint);
+  border: 2px solid var(--color-primary-dark);
 }
 
 .badge {
   flex: none;
   padding: 2px 8px;
   border-radius: 10px;
-  background: #f3e1cf;
-  color: #8a4b12;
+  background: var(--color-primary-tint);
+  color: var(--color-primary-dark);
   font-size: 0.75rem;
 }
 
@@ -127,7 +127,7 @@
 .entry {
   margin: 0 0 8px;
   padding: 10px 12px;
-  border: 1px solid #d9c8b8;
+  border: 1px solid var(--color-border-strong);
   border-radius: 8px;
   background: #fff;
 }
@@ -159,13 +159,13 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: #c9b8a6;
+  color: var(--color-border-stronger);
   font-size: 1.6rem;
   line-height: 1;
 }
 
 .starOn {
-  color: #d89b00;
+  color: var(--color-star);
 }
 
 .confirm {
