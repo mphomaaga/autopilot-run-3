@@ -32,7 +32,7 @@
   font-size: 3.5rem;
   line-height: 1.1;
   font-weight: 800;
-  color: #3b2a20;
+  color: var(--color-primary-darkest);
 }
 
 .logButton {
@@ -42,7 +42,7 @@
   min-height: 52px;
   padding: 0 16px;
   border-radius: 6px;
-  background: #b5651d;
+  background: var(--color-primary);
   color: #fff;
   font-weight: 700;
   text-decoration: none;
@@ -57,7 +57,7 @@
 
 .fact {
   padding: 10px 12px;
-  border: 1px solid #e4dbd2;
+  border: 1px solid var(--color-border);
   border-radius: 6px;
   background: #fff;
 }
@@ -85,7 +85,7 @@
 
 .chartBox {
   padding: 8px;
-  border: 1px solid #e4dbd2;
+  border: 1px solid var(--color-border);
   border-radius: 6px;
   background: #fff;
 }
@@ -102,7 +102,7 @@
 }
 
 .grid {
-  stroke: #e4dbd2;
+  stroke: var(--color-border);
   stroke-width: 1;
 }
 
@@ -112,47 +112,47 @@
 }
 
 .area {
-  fill: rgba(181, 101, 29, 0.18);
+  fill: var(--color-primary-fill);
   stroke: none;
 }
 
 .curve {
   fill: none;
-  stroke: #b5651d;
+  stroke: var(--color-primary);
   stroke-width: 2;
   stroke-linejoin: round;
 }
 
 .nowLine {
-  stroke: #3b2a20;
+  stroke: var(--color-primary-darkest);
   stroke-width: 1.5;
   stroke-dasharray: 4 3;
 }
 
 .nowDot {
-  fill: #3b2a20;
+  fill: var(--color-primary-darkest);
 }
 
 .nowLabel {
   font-size: 11px;
   font-weight: 700;
-  fill: #3b2a20;
+  fill: var(--color-primary-darkest);
 }
 
 .bedLine {
-  stroke: #2f5d9e;
+  stroke: var(--color-bedtime);
   stroke-width: 1.5;
   stroke-dasharray: 2 3;
 }
 
 .bedDot {
-  fill: #2f5d9e;
+  fill: var(--color-bedtime);
 }
 
 .bedLabel {
   font-size: 11px;
   font-weight: 700;
-  fill: #2f5d9e;
+  fill: var(--color-bedtime);
 }
 
 .bedText {
@@ -196,14 +196,14 @@
   display: block;
   height: 20px;
   border-radius: 4px;
-  background: #efe8e0;
+  background: var(--color-divider);
   overflow: hidden;
 }
 
 .barFill {
   display: block;
   height: 100%;
-  background: #b5651d;
+  background: var(--color-primary);
 }
 
 .barValue {
