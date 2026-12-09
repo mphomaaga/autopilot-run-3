@@ -35,7 +35,15 @@ There are no secrets.
 
 ## Run it
 
-Backend, on port 8000 (Python 3.12 or newer):
+The quickest way, from the repo root:
+
+```
+./dev.sh                    # add "--host" to open it from a phone on the same Wi-Fi
+```
+
+It does the backend and frontend steps below, installing only what's missing or changed, then runs both servers until Ctrl+C. Open http://localhost:5173.
+
+Or step by step. Backend, on port 8000 (Python 3.12 or newer):
 
 ```
 cd backend
